@@ -17,10 +17,10 @@ def test_row_matches_headers_and_formats_values():
     row = to_row(day)
     assert len(row) == len(HEADERS)
     assert row[0] == "2026-12-14"
-    assert row[HEADERS.index("Ore dormite")] == 9.97
-    assert row[HEADERS.index("Sonno ≥7h30")] == "TRUE"
-    assert row[HEADERS.index("Sveglia regolare")] == ""  # unknown stays empty
-    assert row[HEADERS.index("Palestra")] == "FALSE"
+    assert row[HEADERS.index("Hours asleep")] == 9.97
+    assert row[HEADERS.index("Slept 7h30+")] == "TRUE"
+    assert row[HEADERS.index("Regular wake-up")] == ""  # unknown stays empty
+    assert row[HEADERS.index("Gym day")] == "FALSE"
 
 
 def test_merge_replaces_synced_days_keeps_the_rest_and_sorts():
@@ -79,10 +79,25 @@ def test_sync_sheet_creates_then_updates(tmp_path, monkeypatch, capsys):
     assert cli.main(["sync-sheet", "--days", "3"]) == 0
 
     out = capsys.readouterr().out
-    assert "Creato il foglio Google: https://docs.google.com/x" in out
+    assert "Created the Google Sheet: https://docs.google.com/x" in out
     put = json.loads(responses.calls[-1].request.body)
     assert put["values"][0] == HEADERS
     assert put["values"][1] == ["2020-01-01", "keep me"]  # older rows are preserved
     assert len(put["values"]) == 1 + 1 + 3
     assert "valueInputOption=USER_ENTERED" in responses.calls[-1].request.url
     assert sheets.load_sheet_id(tmp_path / ".secrets") == SID
+
+
+@responses.activate
+def test_ensure_tab_renames_an_old_tab_once():
+    meta = f"{sheets.API_URL}/{SID}"
+    responses.get(meta, json={"sheets": [{"properties": {"sheetId": 5, "title": "Old name"}}]})
+    responses.post(f"{sheets.API_URL}/{SID}:batchUpdate", json={})
+    responses.get(meta, json={"sheets": [{"properties": {"sheetId": 5, "title": sheets.TAB}}]})
+    client = SheetsClient(requests.Session())
+
+    assert client.ensure_tab(SID) is True
+    rename = json.loads(responses.calls[1].request.body)["requests"][0]["updateSheetProperties"]
+    assert rename == {"properties": {"sheetId": 5, "title": sheets.TAB}, "fields": "title"}
+    assert client.ensure_tab(SID) is False  # already right: no second rename
+    assert len(responses.calls) == 3

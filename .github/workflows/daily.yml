@@ -1,13 +1,13 @@
-# Every morning: download the last 30 days from Google Health, tick the habits in
-# Notion and update the Google Sheet. No health data is stored in the repository:
+# Every day at noon (UTC-3): download the last 30 days from Google Health, tick the
+# habits in Notion and update the Google Sheet. No health data is stored in the repository:
 # the runner is thrown away after each run. Logs are kept free of personal details.
 name: Daily sync
 
 on:
   schedule:
-    # 11:43 UTC (08:43 at UTC-3, 12:43 at UTC+1): change it to suit your time zone.
-    # Odd minute on purpose: GitHub delays jobs scheduled at the top of the hour.
-    - cron: "43 11 * * *"
+    # 15:00 UTC (12:00 at UTC-3, 16:00 at UTC+1): change it to suit your time zone.
+    # GitHub may start scheduled jobs a few minutes late, especially on the hour.
+    - cron: "0 15 * * *"
   workflow_dispatch: # "Run workflow" button for a manual run
 
 permissions:
@@ -38,3 +38,4 @@ jobs:
           NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
           NOTION_DATA_SOURCE_ID: ${{ secrets.NOTION_DATA_SOURCE_ID }}
           SLEEP_SCORE_WEIGHTS: ${{ secrets.SLEEP_SCORE_WEIGHTS }}
+          NOTION_PROPERTIES: ${{ secrets.NOTION_PROPERTIES }} # optional

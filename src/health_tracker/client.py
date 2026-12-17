@@ -16,12 +16,15 @@ from .config import API_BASE_URL, DataTypeSpec
 RETRYABLE_STATUS = {429, 503, 504}
 
 # Friendly explanations for the most likely errors (reason -> message).
+_MISSING_PERMISSION = (
+    "A permission is missing: run `health-tracker login` again and tick every box."
+)
 _HINTS = {
-    "MISSING_OAUTH_SCOPE": "Manca un permesso: rilancia `health-tracker login` e spunta tutto.",
-    "SCOPE_INSUFFICIENT": "Manca un permesso: rilancia `health-tracker login` e spunta tutto.",
+    "MISSING_OAUTH_SCOPE": _MISSING_PERMISSION,
+    "SCOPE_INSUFFICIENT": _MISSING_PERMISSION,
     "ACCOUNT_NOT_LINKED": (
-        "Il tuo account Google non è ancora collegato a Google Health: "
-        "apri l'app Google Health sul telefono e accedi con lo stesso account."
+        "Your Google account is not linked to Google Health yet: "
+        "open the Google Health app on your phone and sign in with the same account."
     ),
 }
 

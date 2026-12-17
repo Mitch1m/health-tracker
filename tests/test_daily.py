@@ -161,13 +161,13 @@ def test_walks_are_tracked_but_never_count_as_workouts(tmp_path):
         [
             exercise("w1", "WALKING", "2026-12-10 09:00", 76, zone=40, km=3.45),
             exercise("w2", "WALKING", "2026-12-10 18:00", 16, km=1.09),
-            exercise("t", "RACKET_SPORTS", "2026-12-10 17:00", 105, zone=35, name="Racchetta"),
+            exercise("t", "RACKET_SPORTS", "2026-12-10 17:00", 105, zone=35, name="Tennis"),
         ],
     )
     r = one_day(tmp_path)
     assert (r.walk_minutes, r.walk_km) == (92, 4.54)
     assert r.habit_cardio is False and r.habit_gym is False
-    assert r.activities == "Racchetta 105′"
+    assert r.activities == "Tennis 105′"
 
 
 def test_rules_are_configurable(tmp_path):

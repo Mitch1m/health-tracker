@@ -37,4 +37,4 @@ def test_workout_without_active_duration_uses_interval(run):
 def test_tables_render(night, run):
     assert "7h00" in format_nights([to_night(night)])
     table = format_workouts([to_workout(run)])
-    assert "Run" in table and "1 allenamenti" in table
+    assert "Run" in table and "1 workouts" in table

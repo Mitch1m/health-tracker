@@ -47,12 +47,12 @@ def test_components_are_between_zero_and_one():
 
 
 def test_missing_stages_assume_an_average_night():
-    assert components(SleepFeatures(480, None, None, 0, 0, 0))["fasi"] == 0.75
+    assert components(SleepFeatures(480, None, None, 0, 0, 0))["stages"] == 0.75
 
 
 def test_fit_recovers_known_weights():
     rng = random.Random(1)
-    truth = {"base": 10.0, "durata": 40.0, "fasi": 10.0, "calma": 20.0, "continuita": 20.0}
+    truth = {"base": 10.0, "duration": 40.0, "stages": 10.0, "calm": 20.0, "continuity": 20.0}
     samples = []
     for _ in range(30):
         f = SleepFeatures(
@@ -93,7 +93,7 @@ def test_weights_round_trip(tmp_path):
 def test_calibrate_command(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("HEALTH_TRACKER_HOME", str(tmp_path))
     raw = tmp_path / "data" / "raw"
-    nights, lines = [], ["giorno,punteggio"]
+    nights, lines = [], ["date,score"]
     for i, (hours, fitbit) in enumerate(
         [(6, 70), (7, 80), (8, 90), (5, 60), (9, 92), (4, 50), (7, 78)]
     ):
@@ -109,7 +109,7 @@ def test_calibrate_command(tmp_path, monkeypatch, capsys):
     assert cli.main(["calibrate", "--save"]) == 0
 
     out = capsys.readouterr().out
-    assert "Notti usate: 7" in out
+    assert "Nights used: 7" in out
     assert (tmp_path / "data" / "sleep_score_weights.json").exists()
 
 

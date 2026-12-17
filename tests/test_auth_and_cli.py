@@ -103,7 +103,7 @@ def test_check_skips_devices_without_settings_scope(monkeypatch, capsys):
 
     assert cli.main(["check"]) == 0
     out = capsys.readouterr().out
-    assert "42" in out and "saltato" in out
+    assert "42" in out and "skipped" in out
 
 
 def test_run_does_fetch_then_notion_then_sheet(monkeypatch):
@@ -119,7 +119,7 @@ def test_run_does_fetch_then_notion_then_sheet(monkeypatch):
 
 def test_collect_secrets_reads_local_configuration(tmp_path, monkeypatch):
     monkeypatch.setenv("HEALTH_TRACKER_HOME", str(tmp_path))
-    for name in ("GOOGLE_SHEET_ID", "SLEEP_SCORE_WEIGHTS"):
+    for name in ("GOOGLE_SHEET_ID", "SLEEP_SCORE_WEIGHTS", "NOTION_PROPERTIES"):
         monkeypatch.delenv(name, raising=False)
     secrets = tmp_path / ".secrets"
     secrets.mkdir()
@@ -129,7 +129,9 @@ def test_collect_secrets_reads_local_configuration(tmp_path, monkeypatch):
     (secrets / "token.json").write_text(json.dumps({"refresh_token": "r-health"}))
     (secrets / "token_sheets.json").write_text(json.dumps({"refresh_token": "r-sheets"}))
     (secrets / "google_sheet.json").write_text(json.dumps({"spreadsheet_id": "sid"}))
-    (secrets / "notion.json").write_text(json.dumps({"token": "nt", "data_source_id": "ds"}))
+    (secrets / "notion.json").write_text(
+        json.dumps({"token": "nt", "data_source_id": "ds", "properties": {"habit_gym": "W"}})
+    )
 
     values = cli.collect_secrets(cli.get_paths())
 
@@ -138,7 +140,8 @@ def test_collect_secrets_reads_local_configuration(tmp_path, monkeypatch):
     assert values["GOOGLE_SHEETS_REFRESH_TOKEN"] == "r-sheets"
     assert values["GOOGLE_SHEET_ID"] == "sid"
     assert values["NOTION_TOKEN"] == "nt"
-    assert json.loads(values["SLEEP_SCORE_WEIGHTS"])["durata"] == 50.0
+    assert json.loads(values["SLEEP_SCORE_WEIGHTS"])["duration"] == 50.0
+    assert json.loads(values["NOTION_PROPERTIES"]) == {"habit_gym": "W"}
 
 
 def test_secrets_upload_uses_gh_stdin_and_skips_missing(monkeypatch, capsys):
@@ -154,4 +157,4 @@ def test_secrets_upload_uses_gh_stdin_and_skips_missing(monkeypatch, capsys):
     assert runs == [(["gh", "secret", "set", "A", "--repo", "me/repo"], "secret-a")]
     out = capsys.readouterr().out
     assert "secret-a" not in out
-    assert "B: MANCANTE" in out
+    assert "B: not set" in out

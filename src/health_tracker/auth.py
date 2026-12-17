@@ -57,9 +57,9 @@ def login(client_secret_file: Path, token_file: Path, grant: Grant = HEALTH) -> 
 
     if not client_secret_file.exists():
         raise AuthError(
-            f"Non trovo {client_secret_file}.\n"
-            "Scarica il JSON del client OAuth da Google Cloud e salvalo lì "
-            "(vedi docs/setup-google-cloud.md)."
+            f"{client_secret_file} not found.\n"
+            "Download the OAuth client JSON from Google Cloud and save it there "
+            "(see docs/setup-google-cloud.md)."
         )
 
     # If the user unticks a permission, oauthlib would crash with a "Scope has changed"
@@ -70,13 +70,13 @@ def login(client_secret_file: Path, token_file: Path, grant: Grant = HEALTH) -> 
     # prompt=consent -> Google issues a new refresh token even if consent was given before.
     creds = flow.run_local_server(port=0, access_type="offline", prompt="consent")
     if not creds.refresh_token:
-        raise AuthError("Google non ha restituito un refresh token. Riprova il login.")
+        raise AuthError("Google did not return a refresh token. Please log in again.")
     missing = missing_scopes(getattr(creds, "granted_scopes", None), grant.scopes)
     if missing:
         raise AuthError(
-            "Nella schermata di Google non hai concesso tutti i permessi:\n  "
+            "Not every permission was granted on Google's consent screen:\n  "
             + "\n  ".join(missing)
-            + f"\nRilancia `{grant.login_command}` e spunta tutte le caselle."
+            + f"\nRun `{grant.login_command}` again and tick every box."
         )
 
     _save_token(creds, token_file)
@@ -88,9 +88,9 @@ def load_credentials(token_file: Path, grant: Grant = HEALTH) -> Credentials:
     creds = _from_env(grant) or _from_file(token_file, grant)
     if creds is None:
         raise AuthError(
-            f"Nessuna credenziale trovata. Esegui prima `{grant.login_command}` "
-            "oppure imposta le variabili d'ambiente GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET "
-            f"e {grant.refresh_token_env}."
+            f"No credentials found. Run `{grant.login_command}` first "
+            "or set the environment variables GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET "
+            f"and {grant.refresh_token_env}."
         )
 
     if not creds.valid:
@@ -98,9 +98,9 @@ def load_credentials(token_file: Path, grant: Grant = HEALTH) -> Credentials:
             creds.refresh(Request())
         except RefreshError as exc:
             raise AuthError(
-                "Il refresh token non è più valido (scaduto o revocato).\n"
-                "Se l'app su Google Cloud è in stato 'Testing', i token durano 7 giorni: "
-                f"rilancia `{grant.login_command}` (vedi docs/setup-google-cloud.md)."
+                "The refresh token is no longer valid (expired or revoked).\n"
+                "While the Google Cloud app is in 'Testing', tokens last 7 days: "
+                f"run `{grant.login_command}` again (see docs/setup-google-cloud.md)."
             ) from exc
         if not _from_env(grant):
             _save_token(creds, token_file)

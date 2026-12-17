@@ -1,128 +1,126 @@
 # health-tracker
 
-Tracker personale di **sonno e allenamenti** che ogni mattina, da solo:
+A personal **sleep and workout** tracker that runs on its own every day:
 
-1. scarica i dati del mio Fitbit dalla nuova [Google Health API](https://developers.google.com/health)
-   (l'erede della Fitbit Web API, spenta il 2 novembre 2026);
-2. calcola numeri e abitudini della giornata;
-3. **spunta le abitudini in un habit tracker su Notion** (comodo dal telefono);
-4. aggiorna un **foglio Google** con una riga per giorno, l'archivio per analisi e grafici.
+1. downloads my Fitbit data from the new [Google Health API](https://developers.google.com/health)
+   (the successor of the Fitbit Web API, shut down on 2 November 2026);
+2. works out the day's numbers and habits;
+3. **ticks the habits in a Notion habit tracker** (handy on the phone);
+4. updates a **Google Sheet** with one row per day, the archive for analysis and charts.
 
 ```mermaid
 flowchart LR
-    F[Fitbit Air] -->|sync telefono| G[Cloud Google Health]
-    G -->|Google Health API| A[GitHub Action<br/>ogni mattina]
-    A --> D[Calcolo giornaliero<br/>abitudini + punteggio sonno]
+    F[Fitbit Air] -->|phone sync| G[Google Health cloud]
+    G -->|Google Health API| A[GitHub Action<br/>every day]
+    A --> D[Daily computation<br/>habits + sleep score]
     D --> N[Notion<br/>habit tracker]
-    D --> S[Foglio Google<br/>una riga per giorno]
+    D --> S[Google Sheet<br/>one row per day]
 ```
 
-## Cosa calcola
+## What it computes
 
-| | Regola | Dove |
+| | Rule | Where |
 |---|---|---|
-| **Sonno ≥ 7h30** | minuti dormiti nella notte principale | Notion + foglio |
-| **A letto entro 01:00** | ora di addormentamento | Notion + foglio |
-| **Sveglia regolare** | entro ±30 min dalla mediana degli ultimi 14 giorni | Notion + foglio |
-| **Attività fisica** | rugby, corsa, nuoto, calcio: nella giornata ≥ 30 min **oppure** ≥ 20 min in zona cardio | Notion + foglio |
-| **Palestra** | allenamenti di forza, stessa soglia | Notion + foglio |
-| Addormentamento regolare | entro ±45 min dalla mediana | foglio |
-| Punteggio sonno | modello nostro, tarato su quello dell'app Fitbit (vedi sotto) | foglio |
-| Numeri | orari, fasi, risvegli, irrequietezza, FC a riposo, HRV, minuti in zona, camminate | foglio |
+| **Slept 7h30+** | minutes asleep in the main sleep of the night | Notion + Sheet |
+| **In bed by 01:00** | time of falling asleep | Notion + Sheet |
+| **Regular wake-up** | within ±30 min of the median of the previous 14 days | Notion + Sheet |
+| **Cardio** | rugby, running, swimming, football: ≥ 30 min in the day **or** ≥ 20 active zone minutes | Notion + Sheet |
+| **Gym** | strength training, same threshold | Notion + Sheet |
+| Regular bedtime | within ±45 min of the median | Sheet |
+| Sleep score | our own model, calibrated on the Fitbit app's score (see below) | Sheet |
+| Numbers | times, sleep stages, awakenings, restlessness, resting HR, HRV, zone minutes, walks | Sheet |
 
-Le soglie sono tutte in un unico punto (`Rules` in `daily.py`). Le camminate vengono
-salvate ma non contano mai come allenamento. Le sessioni della stessa categoria si
-sommano nella giornata, perché il Fitbit spezza spesso un allenamento in più pezzi.
+All thresholds live in one place (`Rules` in `daily.py`). Walks are recorded but never
+count as a workout. Sessions of the same category are added up over the day, because the
+Fitbit often splits one workout into several pieces.
 
-### Il punteggio del sonno
+### The sleep score
 
-Il punteggio dell'app Fitbit **non è disponibile nella API**. `sleepscore.py` ne
-ricostruisce la struttura con quattro componenti calcolati dalle fasi minuto per minuto:
-durata, profondo + REM, irrequietezza (micro-risvegli) e continuità (risvegli oltre i 5
-minuti). Il comando `calibrate` ne stima i pesi con i minimi quadrati non negativi, a
-partire dai punteggi letti a mano dall'app.
+The Fitbit app's sleep score is **not available in the API**. `sleepscore.py` rebuilds
+its structure from four components computed from the minute-by-minute sleep stages:
+duration, deep + REM share, restlessness (micro-awakenings) and continuity (awakenings
+longer than 5 minutes). The `calibrate` command estimates the weights with non-negative
+least squares, from scores copied by hand from the app.
 
-Su 13 notti l'errore medio è di **1,1 punti** sui dati di taratura e di **2,1 punti** su
-notti mai viste (validazione *leave-one-out*), contro i 9,8 della prima versione.
+Over 13 nights the mean error is **1.1 points** on the calibration data and **2.1 points**
+on unseen nights (leave-one-out validation), down from 9.8 for the first version.
 
-### Scoperte lungo la strada
+### Lessons learned
 
-- Il Fitbit non misura quando vai a letto, solo quando ti addormenti ("minuti per
-  addormentarsi" vale sempre 0), quindi l'efficienza del sonno è sempre tra 93 e 99%: è
-  stata tolta dalle abitudini.
-- Il riconoscimento automatico degli allenamenti a volte sbaglia (sci registrato come
-  rugby, stress in aeroporto come allenamento). Le correzioni si fanno nell'app Google
-  Health: ogni esecuzione riscarica gli ultimi giorni, quindi arrivano da sole su Notion
-  e sul foglio.
-- I permessi Google Health non si possono chiedere insieme ad altri permessi Google:
-  servono due accessi separati, uno per i dati sanitari e uno per il foglio.
+- The Fitbit does not measure when you go to bed, only when you fall asleep ("minutes to
+  fall asleep" is always 0), so sleep efficiency is always between 93 and 99%: it was
+  dropped from the habits.
+- Automatic workout detection is sometimes wrong (skiing logged as rugby, airport stress
+  as a workout). Corrections are made in the Google Health app: every run downloads the
+  last days again, so they reach Notion and the Sheet by themselves.
+- Google Health scopes cannot be requested together with other Google scopes: there are
+  two separate sign-ins, one for the health data and one for the Sheet.
 
-## Privacy e sicurezza
+## Privacy and security
 
-- **Nessun dato sanitario nel repository.** L'Action scarica gli ultimi 30 giorni,
-  aggiorna Notion e foglio e poi la macchina viene distrutta. I log contengono solo
-  conteggi, mai date o valori.
-- Permessi minimi: Google Health in **sola lettura** (niente GPS); Drive limitato ai
-  **soli file creati dall'app**; Notion con accesso solo alla pagina dell'habit tracker,
-  in lettura e aggiornamento.
-- Chiavi e token stanno in `.secrets/` in locale (esclusa da git) e nei GitHub Secrets
-  per l'automazione.
-- I test usano solo dati sintetici: la CI non vede mai né chiavi né dati reali.
+- **No health data in the repository.** The Action downloads the last 30 days, updates
+  Notion and the Sheet, and then the machine is thrown away. Logs contain counts only,
+  never dates or values.
+- Least privilege: Google Health **read-only** (no GPS); Drive limited to **the files the
+  app creates**; Notion limited to the habit tracker page, read and update only.
+- Keys and tokens live in `.secrets/` locally (ignored by git) and in GitHub Secrets for
+  the automation.
+- Tests use synthetic data only: CI never sees keys or real data.
 
-## Uso
+## Usage
 
-Serve [uv](https://docs.astral.sh/uv/).
+Requires [uv](https://docs.astral.sh/uv/).
 
 ```bash
 uv sync
-uv run health-tracker login            # dati Google Health (una volta)
-uv run health-tracker login --sheets   # foglio Google (una volta)
+uv run health-tracker login            # Google Health data (once)
+uv run health-tracker login --sheets   # Google Sheet (once)
 
-uv run health-tracker fetch --days 30  # scarica i dati in data/raw/
-uv run health-tracker days             # tabella giorno per giorno con le abitudini
-uv run health-tracker sync-notion      # spunta le abitudini su Notion
-uv run health-tracker sync-sheet       # aggiorna il foglio Google
-uv run health-tracker run              # tutto insieme, come fa l'automazione
+uv run health-tracker fetch --days 30  # download the data to data/raw/
+uv run health-tracker days             # day-by-day table with the habits
+uv run health-tracker sync-notion      # tick the habits in Notion
+uv run health-tracker sync-sheet       # update the Google Sheet
+uv run health-tracker run              # everything, as the automation does
 ```
 
-Altri comandi: `check` (account collegato), `summary` (notti e allenamenti),
-`calibrate [--save]` (taratura del punteggio sonno), `secrets` (valori per i GitHub Secrets).
+Other commands: `check` (linked account), `summary` (nights and workouts),
+`calibrate [--save]` (sleep score calibration), `secrets` (values for the GitHub Secrets).
 
-Guide:
-- [Configurare Google Cloud](docs/setup-google-cloud.md)
-- [Collegare Notion](docs/notion.md)
-- [Automazione con GitHub Actions](docs/automazione.md)
+Guides:
+- [Set up Google Cloud](docs/setup-google-cloud.md)
+- [Connect Notion](docs/notion.md)
+- [Automation with GitHub Actions](docs/automation.md)
 
-## Struttura
+## Structure
 
 ```text
 src/health_tracker/
-├── auth.py        # OAuth Google: due accessi separati (salute / foglio)
-├── client.py      # Google Health API: filtri, paginazione, retry con backoff
-├── storage.py     # dati grezzi in JSON, uno per tipo e giorno, scritture idempotenti
-├── daily.py       # una riga per giorno: numeri, abitudini, allenamenti per categoria
-├── sleepscore.py  # punteggio sonno e sua taratura (minimi quadrati non negativi)
-├── notion.py      # aggiorna solo le caselle che cambiano
-├── sheets.py      # foglio Google: unione per data, riscrittura ordinata
-├── summary.py     # tabelle leggibili da terminale
-├── timeutil.py    # orari locali dagli offset di fuso (anche in viaggio)
-└── cli.py         # comandi
+├── auth.py        # Google OAuth: two separate grants (health / sheet)
+├── client.py      # Google Health API: filters, pagination, retries with backoff
+├── storage.py     # raw JSON data, one file per type and day, idempotent writes
+├── daily.py       # one row per day: numbers, habits, workouts per category
+├── sleepscore.py  # sleep score and its calibration (non-negative least squares)
+├── notion.py      # updates only the checkboxes that change
+├── sheets.py      # Google Sheet: merge by date, sorted rewrite
+├── summary.py     # readable terminal tables
+├── timeutil.py    # local times from time zone offsets (also while travelling)
+└── cli.py         # commands
 ```
 
 ```bash
-uv run pytest        # 70+ test su dati sintetici
+uv run pytest        # 75+ tests on synthetic data
 uv run ruff check .  # lint
 ```
 
 ## Roadmap
 
-- [x] Download da Google Health API, abitudini giornaliere, punteggio sonno tarato
-- [x] Notion e foglio Google
-- [x] Automazione giornaliera con GitHub Actions
-- [ ] Giornate Notion create in automatico
-- [ ] Resoconto settimanale (weekend contro giorni feriali, FC a riposo, HRV, camminate)
-- [ ] Report settimanale scritto da un modello AI, a partire dai soli riepiloghi
+- [x] Google Health API download, daily habits, calibrated sleep score
+- [x] Notion and Google Sheet
+- [x] Daily automation with GitHub Actions
+- [ ] Notion day pages created automatically
+- [ ] Weekly summary (weekend vs weekdays, resting HR, HRV, walks)
+- [ ] Weekly report written by an AI model, from the summaries only
 
-## Licenza
+## License
 
 MIT

@@ -84,9 +84,9 @@ def _fmt_minutes(m: int | None) -> str:
 
 
 def format_nights(nights: list[Night]) -> str:
-    lines = ["Giorno      Letto  Sveglia  Dormito  Profondo  REM    Leggero  Sveglio"]
+    lines = ["Day         Bed    Wake     Asleep     Deep    REM   Light   Awake"]
     for n in sorted(nights, key=lambda n: (n.day, n.bedtime)):
-        nap = "" if n.is_main_sleep else "  (pisolino)"
+        nap = "" if n.is_main_sleep else "  (nap)"
         lines.append(
             f"{n.day}  {n.bedtime}  {n.wake_time}    {_fmt_minutes(n.minutes_asleep):>6}"
             f"   {_fmt_minutes(n.minutes_deep):>6}  {_fmt_minutes(n.minutes_rem):>5}"
@@ -95,14 +95,14 @@ def format_nights(nights: list[Night]) -> str:
     main = [n.minutes_asleep for n in nights if n.is_main_sleep]
     if main:
         lines.append(
-            f"\nMedia sonno principale: {_fmt_minutes(round(sum(main) / len(main)))}"
-            f" su {len(main)} notti"
+            f"\nAverage main sleep: {_fmt_minutes(round(sum(main) / len(main)))}"
+            f" over {len(main)} nights"
         )
     return "\n".join(lines)
 
 
 def format_workouts(workouts: list[Workout]) -> str:
-    lines = ["Giorno      Ora    Attività              Minuti  FC media  kcal   km"]
+    lines = ["Day         Time   Activity                Mins    Avg HR  kcal     km"]
     for w in sorted(workouts, key=lambda w: (w.day, w.start_time)):
         hr = "-" if w.avg_heart_rate is None else str(w.avg_heart_rate)
         kcal = "-" if w.calories_kcal is None else f"{w.calories_kcal:.0f}"
@@ -113,5 +113,5 @@ def format_workouts(workouts: list[Workout]) -> str:
         )
     if workouts:
         total = sum(w.active_minutes for w in workouts)
-        lines.append(f"\n{len(workouts)} allenamenti, {_fmt_minutes(total)} totali")
+        lines.append(f"\n{len(workouts)} workouts, {_fmt_minutes(total)} in total")
     return "\n".join(lines)

@@ -1,52 +1,72 @@
-# Collegare Notion
+# Connect Notion
 
-L'automazione spunta cinque caselle nel database **Giornate** dell'habit tracker:
-`Sonno ≥7h30`, `A letto entro 01:00`, `Sveglia regolare`, `Attività fisica`, `Palestra`.
-Cerca la giornata per data (proprietà `Data`), aggiorna **solo le caselle che cambiano** e
-lascia stare le abitudini senza dati (per esempio una notte non registrata).
+The automation ticks five checkboxes in a Notion database that has **one page per day**.
+It finds each day's page by its date property, updates **only the checkboxes that
+change** and leaves habits without data alone (for example a night that was not recorded).
 
-Le altre colonne (lavoro, pasti, note…) non vengono mai toccate. Le caselle automatiche
-invece sì: se ne spunti una a mano, la sincronizzazione successiva la rimette come dicono
-i dati. Per correggere un allenamento classificato male, correggilo nell'app Google Health.
+Other properties (work, meals, notes…) are never touched. The automatic checkboxes are:
+if you tick one by hand, the next sync sets it back to what the data says. To fix a
+misclassified workout, correct it in the Google Health app.
 
-## 1. Crea la connessione
+## 1. Prepare the database
 
-1. Apri il Developer portal: <https://app.notion.com/developers/connections> e crea una
-   nuova connessione nel tuo workspace.
-2. **Authentication method: API token**. **Token expiration: No expiration**: con una
-   scadenza l'automazione si fermerebbe finché non rinnovi il token.
-3. Nella scheda **Configuration**:
-   - capacità sui contenuti: solo **Read content** e **Update content**;
-   - **User capabilities: No user information**; nessuna capacità sugli agenti;
-   - copia l'**API token**.
+The database needs a **date** property and five **checkbox** properties. Default names:
 
-## 2. Configura il progetto
+| Key | Default property name | Type |
+|---|---|---|
+| `date` | `Date` | Date |
+| `habit_sleep_7h30` | `Slept 7h30+` | Checkbox |
+| `habit_bed_before_1` | `In bed by 01:00` | Checkbox |
+| `habit_regular_wake` | `Regular wake-up` | Checkbox |
+| `habit_cardio` | `Cardio` | Checkbox |
+| `habit_gym` | `Gym` | Checkbox |
 
-Crea `.secrets/notion.json` (la cartella è esclusa da git):
+If your properties have other names (or another language), map them in the configuration
+below: there is no need to rename anything in Notion.
+
+## 2. Create the connection
+
+1. Open the developer portal: <https://app.notion.com/developers/connections> and create a
+   new connection in your workspace.
+2. **Authentication method: API token**. **Token expiration: No expiration**: with an
+   expiry date the automation would stop until you renew the token.
+3. In the **Configuration** tab:
+   - content capabilities: only **Read content** and **Update content**;
+   - **User capabilities: No user information**; no agent capabilities;
+   - copy the **API token**.
+
+## 3. Configure the project
+
+Create `.secrets/notion.json` (the folder is ignored by git):
 
 ```json
 {
   "token": "ntn_…",
-  "data_source_id": "id-del-database-Giornate"
+  "data_source_id": "id-of-the-days-database",
+  "properties": {
+    "date": "My date column",
+    "habit_gym": "My gym checkbox"
+  }
 }
 ```
 
-L'ID del data source è quello del database Giornate (con il connettore Notion di Claude
-compare come `collection://…`). In automazione si usano invece le variabili
-`NOTION_TOKEN` e `NOTION_DATA_SOURCE_ID`.
+`properties` is optional: list only the names that differ from the defaults. The data
+source ID is the one of the database (Claude's Notion connector shows it as
+`collection://…`). In the automation the same values come from the `NOTION_TOKEN`,
+`NOTION_DATA_SOURCE_ID` and `NOTION_PROPERTIES` (JSON) environment variables.
 
-## 3. Condividi la pagina con la connessione
+## 4. Share the page with the connection
 
-Su Notion apri la pagina dell'habit tracker → menu **•••** in alto a destra →
-**Connessioni** → cerca la tua connessione e confermala. Senza questo passaggio Notion
-risponde "database non trovato" (HTTP 404).
+In Notion open the habit tracker page → **•••** menu at the top right → **Connections** →
+search for your connection and confirm. Without this step Notion answers "database not
+found" (HTTP 404).
 
-## 4. Prova
+## 5. Try it
 
 ```bash
-uv run health-tracker sync-notion --dry-run   # mostra cosa cambierebbe, non tocca niente
+uv run health-tracker sync-notion --dry-run   # shows what would change, touches nothing
 uv run health-tracker sync-notion
 ```
 
-Rilanciandolo subito dopo deve dire "0 giornate aggiornate": se non cambia niente, non
-scrive niente.
+Running it again right after should say "0 days updated": when nothing changes, nothing
+is written.

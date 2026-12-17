@@ -33,13 +33,13 @@ def cmd_login(args: argparse.Namespace) -> None:
     else:
         token_file, grant = paths.token_file, auth.HEALTH
     login(paths.client_secret_file, token_file, grant)
-    print(f"Login riuscito. Token salvato in {token_file} (non finisce mai su git).")
+    print(f"Logged in. Token saved to {token_file} (never committed to git).")
 
 
 def cmd_check(_: argparse.Namespace) -> None:
     client = _client()
     identity = client.get_identity()
-    print("Account Google Health collegato.")
+    print("Google Health account linked.")
     print(f"  Health user id: {identity.get('healthUserId', '?')}")
     try:
         devices = client.list_paired_devices()
@@ -47,14 +47,14 @@ def cmd_check(_: argparse.Namespace) -> None:
         if exc.status != 403:
             raise
         # pairedDevices needs `.settings.readonly`, deliberately not requested.
-        print("  (Elenco dispositivi saltato: richiede un permesso in più, non necessario.)")
+        print("  (Device list skipped: it needs an extra permission that is not required.)")
         return
     items = devices.get("pairedDevices", [])
     if not items:
-        print("Nessun dispositivo associato trovato.")
+        print("No paired devices found.")
     for d in items:
         model = d.get("deviceVersion") or d.get("displayName") or d.get("name", "?")
-        print(f"  Dispositivo: {model} — ultima sincronizzazione: {d.get('lastSyncTime', '?')}")
+        print(f"  Device: {model} — last sync: {d.get('lastSyncTime', '?')}")
 
 
 def cmd_fetch(args: argparse.Namespace) -> None:
@@ -66,9 +66,9 @@ def cmd_fetch(args: argparse.Namespace) -> None:
         spec = DATA_TYPES[name]
         points = list(client.list_data_points(spec, start, end, page_size=spec.page_size))
         per_day = storage.write_window(raw_dir, spec, points, start, end)
-        print(f"{name}: {len(points)} record in {len(per_day)} giorni ({start} → {args.to_date})")
+        print(f"{name}: {len(points)} records over {len(per_day)} days ({start} → {args.to_date})")
     if not getattr(args, "quiet", False):
-        print(f"Dati grezzi in {raw_dir}")
+        print(f"Raw data in {raw_dir}")
 
 
 def cmd_summary(args: argparse.Namespace) -> None:
@@ -76,12 +76,12 @@ def cmd_summary(args: argparse.Namespace) -> None:
     since = date.today() - timedelta(days=args.days)
     if "sleep" in args.types:
         nights = [summary.to_night(p) for p in storage.read_all(raw_dir, DATA_TYPES["sleep"])]
-        print("SONNO\n" + summary.format_nights([n for n in nights if n.day >= since]) + "\n")
+        print("SLEEP\n" + summary.format_nights([n for n in nights if n.day >= since]) + "\n")
     if "exercise" in args.types:
         workouts = [
             summary.to_workout(p) for p in storage.read_all(raw_dir, DATA_TYPES["exercise"])
         ]
-        print("ALLENAMENTI\n" + summary.format_workouts([w for w in workouts if w.day >= since]))
+        print("WORKOUTS\n" + summary.format_workouts([w for w in workouts if w.day >= since]))
 
 
 def _mark(value: bool | None) -> str:
@@ -96,8 +96,8 @@ def cmd_days(args: argparse.Namespace) -> None:
         paths.raw_dir, end - timedelta(days=args.days), end, score_weights=weights
     )
     print(
-        "Giorno      Letto  Sveglia Dormito Eff  Punt  FCr HRV  | 7h30 <1:00 Sveg Lett"
-        " | Cardio Palestra | Attività"
+        "Day         Bed    Wake    Asleep  Eff  Score RHR HRV  | 7h30 <1:00 Wake Bed "
+        " | Cardio Gym      | Activities"
     )
     for r in rows:
         slept = f"{r.minutes_asleep // 60}h{r.minutes_asleep % 60:02d}" if r.minutes_asleep else "-"
@@ -118,8 +118,8 @@ def cmd_days(args: argparse.Namespace) -> None:
             f"   {_mark(r.habit_cardio)}      {_mark(r.habit_gym)}     | {r.activities}"
         )
     print(
-        "\n✓ = abitudine rispettata, · = no, - = dati insufficienti."
-        "  Eff = efficienza, Punt = punteggio sonno (nostro), FCr = FC a riposo."
+        "\n✓ = habit met, · = not met, - = not enough data."
+        "  Eff = efficiency, Score = sleep score (ours), RHR = resting heart rate."
     )
 
 
@@ -148,34 +148,34 @@ def cmd_calibrate(args: argparse.Namespace) -> None:
     ]
     if len(samples) < 6:
         print(
-            f"Servono almeno 6 notti con punteggio Fitbit in {paths.fitbit_scores_file} "
-            f"(formato: 2026-12-15,89). Trovate: {len(samples)}."
+            f"At least 6 nights with a Fitbit score are needed in {paths.fitbit_scores_file} "
+            f"(format: 2026-12-15,89). Found: {len(samples)}."
         )
         return
     pairs = [(f, y) for _, f, y in samples]
     fitted = sleepscore.fit(pairs)
     current = sleepscore.load_weights(paths.score_weights_file)
 
-    print("Giorno      Fitbit Default Tarato | durata fasi calma contin. | risv. min irreq.")
+    print("Day         Fitbit Default Fitted |  dur.  stag  calm  cont  | wake  min  restl")
     for d, f, y in samples:
         c = sleepscore.components(f)
         print(
             f"{d}   {y:>4.0f}   {sleepscore.score(f):>5} {sleepscore.score(f, fitted):>6} |"
-            f"  {c['durata']:.2f}  {c['fasi']:.2f}  {c['calma']:.2f}  {c['continuita']:.2f}  |"
+            f"  {c['duration']:.2f}  {c['stages']:.2f}  {c['calm']:.2f}  {c['continuity']:.2f}  |"
             f"   {f.awakenings:>2}  {f.awake_minutes:>3}   {f.restless_minutes:>3}"
         )
-    print(f"\nNotti usate: {len(samples)}")
+    print(f"\nNights used: {len(samples)}")
     default_mae = sleepscore.mae(pairs, sleepscore.DEFAULT_WEIGHTS)
-    print(f"Errore medio pesi di default:       {default_mae:.1f}")
-    print(f"Errore medio pesi in uso ora:       {sleepscore.mae(pairs, current):.1f}")
-    print(f"Errore medio pesi tarati:           {sleepscore.mae(pairs, fitted):.1f}")
-    print(f"Errore su notti non viste (LOO):    {sleepscore.leave_one_out_mae(pairs):.1f}")
-    print("Pesi tarati: " + ", ".join(f"{k} {v}" for k, v in fitted.items()))
+    print(f"Mean error, default weights:        {default_mae:.1f}")
+    print(f"Mean error, weights in use:         {sleepscore.mae(pairs, current):.1f}")
+    print(f"Mean error, fitted weights:         {sleepscore.mae(pairs, fitted):.1f}")
+    print(f"Error on unseen nights (LOO):       {sleepscore.leave_one_out_mae(pairs):.1f}")
+    print("Fitted weights: " + ", ".join(f"{k} {v}" for k, v in fitted.items()))
     if args.save:
         sleepscore.save_weights(paths.score_weights_file, fitted)
-        print(f"Salvati in {paths.score_weights_file}: `days` ora usa questi pesi.")
+        print(f"Saved to {paths.score_weights_file}: `days` now uses these weights.")
     else:
-        print("Per usarli: uv run health-tracker calibrate --save")
+        print("To use them: uv run health-tracker calibrate --save")
 
 
 def cmd_sync_notion(args: argparse.Namespace) -> None:
@@ -189,9 +189,9 @@ def cmd_sync_notion(args: argparse.Namespace) -> None:
         today + timedelta(days=1),
         score_weights=sleepscore.load_weights(paths.score_weights_file),
     )
-    client = notion.NotionClient(config.token)
+    client = notion.NotionClient(config.token, properties=config.properties)
     pages = client.pages_by_day(config.data_source_id, start, today)
-    changes, missing = notion.plan_changes(rows, pages)
+    changes, missing = notion.plan_changes(rows, pages, config.properties)
 
     quiet = getattr(args, "quiet", False)  # in CI logs: counts only, no personal details
     for change in changes:
@@ -200,12 +200,12 @@ def cmd_sync_notion(args: argparse.Namespace) -> None:
             print(f"{change.day}: {marks}")
         if not args.dry_run:
             client.update_checkboxes(change.page_id, change.values)
-    verb = "da aggiornare (prova, nessuna modifica fatta)" if args.dry_run else "aggiornate"
-    print(f"Notion: {len(changes)} giornate {verb}, {len(pages) - len(changes)} già a posto.")
+    verb = "to update (dry run, nothing changed)" if args.dry_run else "updated"
+    print(f"Notion: {len(changes)} days {verb}, {len(pages) - len(changes)} already up to date.")
     if missing and not quiet:
-        print("Giornate assenti in Notion (saltate): " + ", ".join(map(str, missing)))
+        print("Days with no Notion page (skipped): " + ", ".join(map(str, missing)))
     elif missing:
-        print(f"Giornate assenti in Notion (saltate): {len(missing)}")
+        print(f"Days with no Notion page (skipped): {len(missing)}")
 
 
 def cmd_sync_sheet(args: argparse.Namespace) -> None:
@@ -223,10 +223,12 @@ def cmd_sync_sheet(args: argparse.Namespace) -> None:
     if spreadsheet_id is None:
         spreadsheet_id, url = client.create()
         sheets.save_sheet_id(paths.secrets_dir, spreadsheet_id, url)
-        print(f"Creato il foglio Google: {url}")
+        print(f"Created the Google Sheet: {url}")
+    elif client.ensure_tab(spreadsheet_id):
+        print(f'Renamed the first tab of the Google Sheet to "{sheets.TAB}".')
     table = sheets.merge(client.read_rows(spreadsheet_id), [sheets.to_row(r) for r in rows])
     client.write_table(spreadsheet_id, table)
-    print(f"Foglio Google: {len(rows)} giorni aggiornati, {len(table)} righe in totale.")
+    print(f"Google Sheet: {len(rows)} days updated, {len(table)} rows in total.")
 
 
 def cmd_run(args: argparse.Namespace) -> None:
@@ -263,6 +265,12 @@ def collect_secrets(paths) -> dict[str, str]:
         "NOTION_TOKEN": notion_cfg.get("token", ""),
         "NOTION_DATA_SOURCE_ID": notion_cfg.get("data_source_id", ""),
         "SLEEP_SCORE_WEIGHTS": json.dumps(sleepscore.load_weights(paths.score_weights_file)),
+        # Optional: only needed if your Notion properties are not named like the defaults.
+        "NOTION_PROPERTIES": (
+            json.dumps(notion_cfg["properties"])  # ASCII-only: safe on any console
+            if notion_cfg.get("properties")
+            else ""
+        ),
     }
     return values
 
@@ -272,10 +280,10 @@ def cmd_secrets(args: argparse.Namespace) -> None:
     if args.repo:
         _upload_secrets(values, args.repo)
         return
-    print("Valori da copiare in GitHub → Settings → Secrets and variables → Actions.")
-    print("ATTENZIONE: sono chiavi private, non incollarle in chat né in file del repository.\n")
+    print("Values to copy into GitHub → Settings → Secrets and variables → Actions.")
+    print("WARNING: these are private keys: never paste them in a chat or a repository file.\n")
     for name, value in values.items():
-        print(f"{name}\n{value or '(MANCANTE)'}\n")
+        print(f"{name}\n{value or '(MISSING)'}\n")
 
 
 def _upload_secrets(values: dict[str, str], repo: str) -> None:
@@ -285,35 +293,36 @@ def _upload_secrets(values: dict[str, str], repo: str) -> None:
 
     gh = shutil.which("gh")
     if gh is None:
-        raise AuthError("GitHub CLI (gh) non trovato: installalo o copia i valori a mano.")
+        raise AuthError("GitHub CLI (gh) not found: install it or copy the values by hand.")
     for name, value in values.items():
         if not value:
-            print(f"{name}: MANCANTE, saltato")
+            print(f"{name}: not set, skipped")
             continue
         subprocess.run(
             [gh, "secret", "set", name, "--repo", repo],
             input=value,
             text=True,
+            encoding="utf-8",  # not the Windows console code page
             check=True,
             capture_output=True,
         )
-        print(f"{name}: caricato")
+        print(f"{name}: uploaded")
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="health-tracker", description="Sonno e allenamenti dalla Google Health API."
+        prog="health-tracker", description="Sleep and workouts from the Google Health API."
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
-    log = sub.add_parser("login", help="accesso a Google (una volta sola)")
-    log.add_argument("--sheets", action="store_true", help="accesso separato per il foglio Google")
+    log = sub.add_parser("login", help="sign in to Google (once)")
+    log.add_argument("--sheets", action="store_true", help="separate sign-in for the Google Sheet")
     log.set_defaults(func=cmd_login)
-    sub.add_parser("check", help="verifica collegamento e dispositivi").set_defaults(func=cmd_check)
+    sub.add_parser("check", help="check the connection and devices").set_defaults(func=cmd_check)
 
     types = dict(nargs="+", choices=sorted(DATA_TYPES), default=sorted(DATA_TYPES))
-    fetch = sub.add_parser("fetch", help="scarica i dati in data/raw/")
-    fetch.add_argument("--days", type=int, default=30, help="quanti giorni indietro (default 30)")
+    fetch = sub.add_parser("fetch", help="download the data to data/raw/")
+    fetch.add_argument("--days", type=int, default=30, help="how many days back (default 30)")
     fetch.add_argument("--from", dest="from_date", type=date.fromisoformat, help="YYYY-MM-DD")
     fetch.add_argument(
         "--to", dest="to_date", type=date.fromisoformat, default=date.today(), help="YYYY-MM-DD"
@@ -321,41 +330,45 @@ def build_parser() -> argparse.ArgumentParser:
     fetch.add_argument("--types", **types)
     fetch.set_defaults(func=cmd_fetch)
 
-    summ = sub.add_parser("summary", help="riepilogo leggibile dei dati scaricati")
+    summ = sub.add_parser("summary", help="readable summary of the downloaded data")
     summ.add_argument("--days", type=int, default=30)
     summ.add_argument("--types", **types)
     summ.set_defaults(func=cmd_summary)
 
-    days = sub.add_parser("days", help="una riga per giorno: numeri e abitudini")
+    days = sub.add_parser("days", help="one row per day: numbers and habits")
     days.add_argument("--days", type=int, default=14)
     days.set_defaults(func=cmd_days)
 
-    cal = sub.add_parser("calibrate", help="tara il punteggio sonno sui punteggi Fitbit")
-    cal.add_argument("--save", action="store_true", help="salva i pesi tarati")
+    cal = sub.add_parser("calibrate", help="calibrate the sleep score on Fitbit scores")
+    cal.add_argument("--save", action="store_true", help="save the fitted weights")
     cal.set_defaults(func=cmd_calibrate)
 
-    sync = sub.add_parser("sync-notion", help="spunta le abitudini nell'habit tracker Notion")
-    sync.add_argument("--days", type=int, default=14, help="giorni da aggiornare (default 14)")
-    sync.add_argument("--dry-run", action="store_true", help="mostra cosa cambierebbe")
+    sync = sub.add_parser("sync-notion", help="tick the habits in the Notion habit tracker")
+    sync.add_argument("--days", type=int, default=14, help="days to update (default 14)")
+    sync.add_argument("--dry-run", action="store_true", help="show what would change")
     sync.set_defaults(func=cmd_sync_notion)
 
-    sheet = sub.add_parser("sync-sheet", help="scrive una riga per giorno sul foglio Google")
-    sheet.add_argument("--days", type=int, default=14, help="giorni da aggiornare (default 14)")
+    sheet = sub.add_parser("sync-sheet", help="write one row per day to the Google Sheet")
+    sheet.add_argument("--days", type=int, default=14, help="days to update (default 14)")
     sheet.set_defaults(func=cmd_sync_sheet)
 
-    run = sub.add_parser("run", help="scarica i dati e aggiorna Notion e foglio Google")
-    run.add_argument("--days", type=int, default=14, help="giorni da aggiornare (default 14)")
+    run = sub.add_parser("run", help="download the data and update Notion and the Google Sheet")
+    run.add_argument("--days", type=int, default=14, help="days to update (default 14)")
     run.add_argument(
         "--fetch-days",
         type=int,
         default=30,
-        help="giorni da scaricare (default 30: servono 14 giorni in più per la regolarità)",
+        help="days to download (default 30: regularity needs 14 extra days)",
     )
-    run.add_argument("--quiet", action="store_true", help="log senza dettagli personali")
+    run.add_argument("--quiet", action="store_true", help="logs without personal details")
     run.set_defaults(func=cmd_run)
 
-    sec = sub.add_parser("secrets", help="valori per i GitHub Secrets (o caricali con --repo)")
-    sec.add_argument("--repo", help="es. Mitch1m/health-tracker: li carica con gh senza mostrarli")
+    sec = sub.add_parser(
+        "secrets", help="values for the GitHub Secrets (or upload them with --repo)"
+    )
+    sec.add_argument(
+        "--repo", help="e.g. owner/health-tracker: upload them with gh without printing them"
+    )
     sec.set_defaults(func=cmd_secrets)
     return parser
 
@@ -365,7 +378,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         args.func(args)
     except (AuthError, ApiError, notion.NotionError) as exc:
-        print(f"Errore: {exc}", file=sys.stderr)
+        print(f"Error: {exc}", file=sys.stderr)
         return 1
     return 0
 

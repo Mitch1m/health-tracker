@@ -2,10 +2,10 @@
 
 The score is a weighted sum of four components, each between 0 and 1:
 
-- durata      minutes asleep vs an 8h need (saturates above it)
-- fasi        deep + REM share of sleep, full at 40%
-- calma       restlessness: short awakenings and awake bits of <= 5 min, 0 at 10% of sleep
-- continuita  awake minutes in blocks longer than 5 min (real awakenings), 0 at 45 min
+- duration    minutes asleep vs an 8h need (saturates above it)
+- stages      deep + REM share of sleep, full at 40%
+- calm        restlessness: short awakenings and awake bits of <= 5 min, 0 at 10% of sleep
+- continuity  awake minutes in blocks longer than 5 min (real awakenings), 0 at 45 min
 
 Default weights follow the published structure (duration ~50%). `fit` calibrates the
 weights against scores read from the Fitbit app, with non-negative least squares.
@@ -21,13 +21,13 @@ from typing import Any
 
 from .timeutil import parse_timestamp
 
-COMPONENTS = ("durata", "fasi", "calma", "continuita")
+COMPONENTS = ("duration", "stages", "calm", "continuity")
 DEFAULT_WEIGHTS: dict[str, float] = {
     "base": 0.0,
-    "durata": 50.0,
-    "fasi": 20.0,
-    "calma": 15.0,
-    "continuita": 15.0,
+    "duration": 50.0,
+    "stages": 20.0,
+    "calm": 15.0,
+    "continuity": 15.0,
 }
 SLEEP_NEED_MIN = 480
 
@@ -90,10 +90,10 @@ def components(f: SleepFeatures) -> dict[str, float]:
     else:
         phases = min((f.minutes_deep + f.minutes_rem) / t / 0.40, 1.0)
     return {
-        "durata": min(f.minutes_asleep / SLEEP_NEED_MIN, 1.0),
-        "fasi": phases,
-        "calma": 1.0 - min(f.restless_minutes / t / 0.10, 1.0),
-        "continuita": 1.0 - min(f.awake_minutes / 45, 1.0),
+        "duration": min(f.minutes_asleep / SLEEP_NEED_MIN, 1.0),
+        "stages": phases,
+        "calm": 1.0 - min(f.restless_minutes / t / 0.10, 1.0),
+        "continuity": 1.0 - min(f.awake_minutes / 45, 1.0),
     }
 
 

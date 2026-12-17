@@ -1,7 +1,7 @@
 [project]
 name = "health-tracker"
 version = "0.1.0"
-description = "Scarica i tuoi dati di sonno e allenamenti dalla Google Health API (Fitbit / Pixel Watch) e li tiene in locale."
+description = "Syncs sleep and workout data from the Google Health API (Fitbit / Pixel Watch) to a Notion habit tracker and a Google Sheet."
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.11"

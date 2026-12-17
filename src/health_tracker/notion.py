@@ -1,11 +1,15 @@
-"""Tick the habit checkboxes of the Notion "Giornate" database from the daily rows.
+"""Tick the habit checkboxes of a Notion database (one page per day) from the daily rows.
 
 Only checkboxes whose value differs are updated, and habits without data for a day
 (e.g. a night the Fitbit did not record) are left untouched.
 
 Configuration (environment variables win over the file):
-- NOTION_TOKEN, NOTION_DATA_SOURCE_ID
-- or `.secrets/notion.json`: {"token": "...", "data_source_id": "..."}
+- NOTION_TOKEN, NOTION_DATA_SOURCE_ID, NOTION_PROPERTIES (JSON, optional)
+- or `.secrets/notion.json`:
+  {"token": "...", "data_source_id": "...", "properties": {"habit_gym": "My gym box", ...}}
+
+`properties` maps each habit (and "date") to the property names used in your database;
+anything not listed keeps the default name from `DEFAULT_PROPERTIES`.
 """
 
 from __future__ import annotations
@@ -15,7 +19,7 @@ import os
 import random
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -27,15 +31,22 @@ from .daily import Day
 API_URL = "https://api.notion.com/v1"
 NOTION_VERSION = "2026-12-01"
 
-# Day field -> Notion checkbox property in "Giornate".
-CHECKBOXES: dict[str, str] = {
-    "habit_sleep_7h30": "Sonno ≥7h30",
-    "habit_bed_before_1": "A letto entro 01:00",
-    "habit_regular_wake": "Sveglia regolare",
-    "habit_cardio": "Attività fisica",
-    "habit_gym": "Palestra",
+# Day fields ticked in Notion, and the date property that identifies each day's page.
+HABITS = (
+    "habit_sleep_7h30",
+    "habit_bed_before_1",
+    "habit_regular_wake",
+    "habit_cardio",
+    "habit_gym",
+)
+DEFAULT_PROPERTIES: dict[str, str] = {
+    "date": "Date",
+    "habit_sleep_7h30": "Slept 7h30+",
+    "habit_bed_before_1": "In bed by 01:00",
+    "habit_regular_wake": "Regular wake-up",
+    "habit_cardio": "Cardio",
+    "habit_gym": "Gym",
 }
-DATE_PROPERTY = "Data"
 
 
 class NotionError(RuntimeError):
@@ -46,6 +57,7 @@ class NotionError(RuntimeError):
 class NotionConfig:
     token: str
     data_source_id: str
+    properties: dict[str, str] = field(default_factory=lambda: dict(DEFAULT_PROPERTIES))
 
 
 def load_config(secrets_dir: Path) -> NotionConfig:
@@ -55,10 +67,22 @@ def load_config(secrets_dir: Path) -> NotionConfig:
     ds = os.environ.get("NOTION_DATA_SOURCE_ID") or stored.get("data_source_id", "")
     if not token or not ds:
         raise NotionError(
-            f"Configurazione Notion mancante: compila {file} (token e data_source_id) "
-            "oppure imposta NOTION_TOKEN e NOTION_DATA_SOURCE_ID."
+            f"Notion is not configured: fill in {file} (token and data_source_id) "
+            "or set NOTION_TOKEN and NOTION_DATA_SOURCE_ID."
         )
-    return NotionConfig(token=token.strip(), data_source_id=ds.strip())
+    env_props = os.environ.get("NOTION_PROPERTIES")
+    custom = json.loads(env_props) if env_props else stored.get("properties", {})
+    return NotionConfig(token.strip(), ds.strip(), property_names(custom))
+
+
+def property_names(custom: dict[str, str]) -> dict[str, str]:
+    """Default property names overridden by `custom`; unknown keys are an error."""
+    unknown = sorted(set(custom) - set(DEFAULT_PROPERTIES))
+    if unknown:
+        raise NotionError(
+            f"Unknown Notion properties {unknown}; valid keys: {sorted(DEFAULT_PROPERTIES)}."
+        )
+    return {**DEFAULT_PROPERTIES, **custom}
 
 
 @dataclass(frozen=True)
@@ -79,6 +103,7 @@ class NotionClient:
         self,
         token: str,
         session: requests.Session | None = None,
+        properties: dict[str, str] = DEFAULT_PROPERTIES,
         max_retries: int = 5,
         sleep: Callable[[float], None] = time.sleep,
     ):
@@ -90,19 +115,21 @@ class NotionClient:
         }
         self._max_retries = max_retries
         self._sleep = sleep
+        self._date = properties["date"]
+        self._boxes = [properties[h] for h in HABITS]
 
     def pages_by_day(self, data_source_id: str, start: date, end: date) -> dict[date, Page]:
         """Pages of the data source whose date is in [start, end]."""
         body: dict[str, Any] = {
             "filter": {
                 "and": [
-                    {"property": DATE_PROPERTY, "date": {"on_or_after": start.isoformat()}},
-                    {"property": DATE_PROPERTY, "date": {"on_or_before": end.isoformat()}},
+                    {"property": self._date, "date": {"on_or_after": start.isoformat()}},
+                    {"property": self._date, "date": {"on_or_before": end.isoformat()}},
                 ]
             },
             "page_size": 100,
         }
-        params = [("filter_properties", p) for p in (DATE_PROPERTY, *CHECKBOXES.values())]
+        params = [("filter_properties", p) for p in (self._date, *self._boxes)]
         pages: dict[date, Page] = {}
         while True:
             data = self._request(
@@ -110,13 +137,11 @@ class NotionClient:
             )
             for result in data.get("results", []):
                 props = result.get("properties", {})
-                when = (props.get(DATE_PROPERTY, {}).get("date") or {}).get("start")
+                when = (props.get(self._date, {}).get("date") or {}).get("start")
                 if not when:
                     continue
                 boxes = {
-                    name: bool(props[name].get("checkbox"))
-                    for name in CHECKBOXES.values()
-                    if name in props
+                    name: bool(props[name].get("checkbox")) for name in self._boxes if name in props
                 }
                 pages[date.fromisoformat(when[:10])] = Page(result["id"], boxes)
             if not data.get("has_more"):
@@ -143,7 +168,11 @@ class NotionClient:
         raise AssertionError("unreachable")  # pragma: no cover
 
 
-def plan_changes(days: list[Day], pages: dict[date, Page]) -> tuple[list[Change], list[date]]:
+def plan_changes(
+    days: list[Day],
+    pages: dict[date, Page],
+    properties: dict[str, str] = DEFAULT_PROPERTIES,
+) -> tuple[list[Change], list[date]]:
     """What to update, plus the days that have no page in Notion."""
     changes, missing = [], []
     for day in days:
@@ -152,8 +181,9 @@ def plan_changes(days: list[Day], pages: dict[date, Page]) -> tuple[list[Change]
             missing.append(day.day)
             continue
         values = {}
-        for field_name, prop in CHECKBOXES.items():
-            wanted = getattr(day, field_name)
+        for habit in HABITS:
+            prop = properties[habit]
+            wanted = getattr(day, habit)
             if wanted is None or prop not in page.checkboxes:
                 continue  # no data for this habit, or column missing: leave it alone
             if page.checkboxes[prop] != wanted:
@@ -170,10 +200,10 @@ def _explain(resp: requests.Response) -> str:
         return f"Notion HTTP {resp.status_code}: {resp.text[:200]}"
     msg = f"Notion HTTP {resp.status_code} {body.get('code', '')}: {body.get('message', '')}"
     if resp.status_code == 401:
-        msg += "\n→ Il token Notion non è valido: controlla .secrets/notion.json."
+        msg += "\n→ The Notion token is not valid: check .secrets/notion.json."
     elif resp.status_code == 404:
         msg += (
-            "\n→ Notion non trova il database: la pagina Habit Tracker deve essere condivisa "
-            "con l'integrazione (menu ··· → Connessioni)."
+            "\n→ Notion cannot find the database: share the habit tracker page with the "
+            "integration (··· menu → Connections)."
         )
     return msg
