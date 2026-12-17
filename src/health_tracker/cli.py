@@ -267,12 +267,37 @@ def collect_secrets(paths) -> dict[str, str]:
     return values
 
 
-def cmd_secrets(_: argparse.Namespace) -> None:
+def cmd_secrets(args: argparse.Namespace) -> None:
     values = collect_secrets(get_paths())
+    if args.repo:
+        _upload_secrets(values, args.repo)
+        return
     print("Valori da copiare in GitHub → Settings → Secrets and variables → Actions.")
     print("ATTENZIONE: sono chiavi private, non incollarle in chat né in file del repository.\n")
     for name, value in values.items():
         print(f"{name}\n{value or '(MANCANTE)'}\n")
+
+
+def _upload_secrets(values: dict[str, str], repo: str) -> None:
+    """Send each value to `gh secret set` through stdin: nothing is printed or saved."""
+    import shutil
+    import subprocess
+
+    gh = shutil.which("gh")
+    if gh is None:
+        raise AuthError("GitHub CLI (gh) non trovato: installalo o copia i valori a mano.")
+    for name, value in values.items():
+        if not value:
+            print(f"{name}: MANCANTE, saltato")
+            continue
+        subprocess.run(
+            [gh, "secret", "set", name, "--repo", repo],
+            input=value,
+            text=True,
+            check=True,
+            capture_output=True,
+        )
+        print(f"{name}: caricato")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -329,7 +354,8 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--quiet", action="store_true", help="log senza dettagli personali")
     run.set_defaults(func=cmd_run)
 
-    sec = sub.add_parser("secrets", help="mostra i valori da salvare nei GitHub Secrets")
+    sec = sub.add_parser("secrets", help="valori per i GitHub Secrets (o caricali con --repo)")
+    sec.add_argument("--repo", help="es. Mitch1m/health-tracker: li carica con gh senza mostrarli")
     sec.set_defaults(func=cmd_secrets)
     return parser
 

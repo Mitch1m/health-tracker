@@ -139,3 +139,19 @@ def test_collect_secrets_reads_local_configuration(tmp_path, monkeypatch):
     assert values["GOOGLE_SHEET_ID"] == "sid"
     assert values["NOTION_TOKEN"] == "nt"
     assert json.loads(values["SLEEP_SCORE_WEIGHTS"])["durata"] == 50.0
+
+
+def test_secrets_upload_uses_gh_stdin_and_skips_missing(monkeypatch, capsys):
+    import shutil
+    import subprocess
+
+    runs = []
+    monkeypatch.setattr(shutil, "which", lambda _: "gh")
+    monkeypatch.setattr(subprocess, "run", lambda cmd, **kw: runs.append((cmd, kw["input"])))
+
+    cli._upload_secrets({"A": "secret-a", "B": ""}, "me/repo")
+
+    assert runs == [(["gh", "secret", "set", "A", "--repo", "me/repo"], "secret-a")]
+    out = capsys.readouterr().out
+    assert "secret-a" not in out
+    assert "B: MANCANTE" in out

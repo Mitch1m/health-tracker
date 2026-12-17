@@ -31,12 +31,16 @@ Con l'app *In test* il refresh token scade dopo 7 giorni e l'automazione si ferm
 
 ## 2. Salva le chiavi nei GitHub Secrets
 
+Il modo più semplice, con [GitHub CLI](https://cli.github.com/) già autenticato (`gh auth login`):
+
 ```bash
-uv run health-tracker secrets
+uv run health-tracker secrets --repo TUO-UTENTE/health-tracker
 ```
 
-mostra, **solo sul tuo computer**, gli otto valori da copiare. Su GitHub: repository →
-**Settings → Secrets and variables → Actions → New repository secret**, uno per ciascuno:
+legge le chiavi da `.secrets/` e le carica una per una con `gh secret set`, senza mostrarle a
+schermo. In alternativa, `uv run health-tracker secrets` (senza `--repo`) le mostra **solo sul
+tuo computer** per copiarle a mano in GitHub → **Settings → Secrets and variables → Actions →
+New repository secret**. Sono otto:
 
 | Secret | Da dove viene |
 |---|---|
