@@ -1,0 +1,22 @@
+# --- Privacy: credentials and personal health data never go on git ---
+.secrets/
+client_secret*.json
+token.json
+data/
+*.duckdb
+.env
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+dist/
+build/
+*.egg-info/
+
+# --- Editors / OS ---
+.vscode/
+.idea/
+.DS_Store

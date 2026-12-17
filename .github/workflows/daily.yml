@@ -1,0 +1,40 @@
+# Every morning: download the last 30 days from Google Health, tick the habits in
+# Notion and update the Google Sheet. No health data is stored in the repository:
+# the runner is thrown away after each run. Logs are kept free of personal details.
+name: Daily sync
+
+on:
+  schedule:
+    # 11:43 UTC (08:43 at UTC-3, 12:43 at UTC+1): change it to suit your time zone.
+    # Odd minute on purpose: GitHub delays jobs scheduled at the top of the hour.
+    - cron: "43 11 * * *"
+  workflow_dispatch: # "Run workflow" button for a manual run
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+      - run: uv sync --locked --no-dev
+      - name: Download data and update Notion + Google Sheet
+        run: uv run --no-dev health-tracker run --quiet
+        env:
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          GOOGLE_REFRESH_TOKEN: ${{ secrets.GOOGLE_REFRESH_TOKEN }}
+          GOOGLE_SHEETS_REFRESH_TOKEN: ${{ secrets.GOOGLE_SHEETS_REFRESH_TOKEN }}
+          GOOGLE_SHEET_ID: ${{ secrets.GOOGLE_SHEET_ID }}
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+          NOTION_DATA_SOURCE_ID: ${{ secrets.NOTION_DATA_SOURCE_ID }}
+          SLEEP_SCORE_WEIGHTS: ${{ secrets.SLEEP_SCORE_WEIGHTS }}
